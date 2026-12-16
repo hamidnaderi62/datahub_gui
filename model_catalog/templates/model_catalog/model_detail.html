@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<main class="model-catalog-page container-xxl flex-grow-1 container-p-y">
+  <a class="d-inline-flex align-items-center gap-1 mb-3" href="{% url 'model_catalog:list' %}"><i class="ti ti-arrow-left"></i>{{ labels.back }}</a>
+  <section class="model-catalog-hero card mb-4"><div class="card-body p-4 p-lg-5">
+    <div class="d-flex align-items-start gap-3"><div class="model-catalog-logo model-catalog-logo-lg">{% if model.provider == 'huggingface' %}<img src="{% static 'logo/huggingface.png' %}" alt="Hugging Face">{% elif model.provider == 'kaggle' %}<img src="{% static 'logo/kaggle.png' %}" alt="Kaggle">{% else %}<img src="{% static 'logo/datahub.png' %}" alt="DataHub">{% endif %}</div><div class="flex-grow-1"><span class="small text-muted">{{ model.get_provider_display }} · {{ labels.owner }}: {{ model.owner.username }}</span><h1 class="h2 fw-bold mt-2 mb-2" dir="auto">{{ model.title }}</h1><p class="mb-0 text-muted" dir="auto">{{ model.summary }}</p></div></div>
+    <div class="d-flex flex-wrap gap-2 mt-4">{% if model.task %}<span class="badge bg-label-primary">{{ labels.task }}: {{ model.task }}</span>{% endif %}{% if model.framework %}<span class="badge bg-label-info">{{ labels.framework }}: {{ model.framework }}</span>{% endif %}{% if model.license %}<span class="badge bg-label-secondary">{{ labels.license }}: {% if model.license == default_license %}{{ labels.license_unspecified }}{% else %}{{ model.license }}{% endif %}</span>{% endif %}{% if model.modality %}<span class="badge bg-label-secondary">{{ labels.modality }}: {{ model.modality }}</span>{% endif %}<span class="badge bg-label-{% if model.has_hosted_files %}success{% else %}secondary{% endif %}">{% if model.has_hosted_files %}{{ labels.hosted }}{% else %}{{ labels.metadata_only }}{% endif %}</span></div>
+    {% if model.source_url %}<a class="btn btn-outline-primary mt-4" href="{{ model.source_url }}" target="_blank" rel="noopener noreferrer"><i class="ti ti-external-link me-1"></i>{{ labels.view_source }}</a>{% endif %}
+  </div></section>
+  <div class="row g-4">
+    <div class="col-lg-8">
+      <section class="card mb-4"><div class="card-body p-4"><h2 class="h5 mb-3">{{ labels.about }}</h2>{% if model.model_card %}<div class="model-catalog-card-text" dir="auto">{{ model.model_card|linebreaks }}</div>{% else %}<p class="text-muted mb-0">{{ labels.no_card }}</p>{% endif %}</div></section>
+      <section class="card"><div class="card-body p-4"><h2 class="h5 mb-3">{{ labels.versions }}</h2>
+        {% for version in model.versions.all %}
+          <div class="model-version-block">
+            <div class="d-flex justify-content-between gap-2"><strong dir="auto">{{ version.label|default:version.revision }}</strong><small class="text-muted">{{ version.created_at|date:'Y-m-d' }}</small></div>
+            <code class="small">{{ version.revision }}</code>
+            {% if version.artifacts.all %}<ul class="list-unstyled mt-3 mb-0">
+              {% for artifact in version.artifacts.all %}<li class="d-flex justify-content-between align-items-center gap-2 py-2 border-top">
+                <span dir="auto"><i class="ti ti-file me-1"></i>{{ artifact.path }}</span>
+                <span class="d-flex align-items-center gap-2"><small class="text-muted text-nowrap">{{ artifact.byte_size|filesizeformat }}</small>{% if artifact.s3_key %}<a class="btn btn-sm btn-outline-primary" href="{% url 'model_catalog:download_artifact' model.pk artifact.pk %}">{{ labels.download }}</a>{% endif %}</span>
+              </li>{% endfor %}
+            </ul>{% endif %}
+          </div>
+        {% empty %}<p class="text-muted mb-0">{{ labels.no_files }}</p>{% endfor %}
+      </div></section>
+    </div>
+    <aside class="col-lg-4"><section class="card"><div class="card-body p-4"><h2 class="h6 mb-3">{{ labels.source }}</h2><dl class="model-facts mb-0"><dt>{{ labels.source }}</dt><dd>{{ model.get_provider_display }}</dd>{% if model.source_id %}<dt> ID </dt><dd dir="ltr">{{ model.source_id }}</dd>{% endif %}{% if model.license %}<dt>{{ labels.license }}</dt><dd>{% if model.license == default_license %}{{ labels.license_unspecified }}{% else %}{{ model.license }}{% endif %}</dd>{% endif %}{% if model.languages %}<dt>{{ labels.languages }}</dt><dd>{% for language in model.languages %}<span class="badge bg-label-secondary me-1">{{ language }}</span>{% endfor %}</dd>{% endif %}{% if model.tags %}<dt>{{ labels.tags }}</dt><dd>{% for tag in model.tags %}<span class="badge bg-label-primary me-1 mb-1">{{ tag }}</span>{% endfor %}</dd>{% endif %}<dt>{{ labels.latest }}</dt><dd>{{ model.updated_at|date:'Y-m-d' }}</dd></dl></div></section></aside>
+  </div>
+</main>
+{% endblock %}

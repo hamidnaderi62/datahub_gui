@@ -67,6 +67,15 @@ EXTERNAL_IMPORT_HMAC_SECRET = os.environ.get('EXTERNAL_IMPORT_HMAC_SECRET', '')
 DATAHUB_API_IMPORT_URL = os.environ.get(
     'DATAHUB_API_IMPORT_URL', 'http://api:8001/api/v1/import-jobs/'
 )
+DATAHUB_API_MODEL_IMPORT_URL = os.environ.get(
+    'DATAHUB_API_MODEL_IMPORT_URL', 'http://api:8001/api/v1/model-import-jobs/'
+)
+DATAHUB_API_MODEL_PREVIEW_URL = os.environ.get(
+    'DATAHUB_API_MODEL_PREVIEW_URL', 'http://api:8001/api/v1/model-previews/'
+)
+DATAHUB_API_MODEL_FILE_SYNC_URL = os.environ.get(
+    'DATAHUB_API_MODEL_FILE_SYNC_URL', 'http://api:8001/api/v1/model-file-sync-jobs/'
+)
 DATAHUB_API_TIMEOUT = int(os.environ.get('DATAHUB_API_TIMEOUT', '30'))
 EXTERNAL_IMPORT_BUCKETS = [
     bucket.strip()
@@ -92,6 +101,7 @@ INSTALLED_APPS = [
     'home.apps.HomeConfig',
     'account.apps.AccountConfig',
     'dataset.apps.DatasetConfig',
+    'model_catalog.apps.ModelCatalogConfig',
     'marketplace.apps.MarketplaceConfig',
     'dashboard.apps.DashboardConfig',
     'djangoaddicts.pygwalker',

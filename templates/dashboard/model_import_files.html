@@ -1,0 +1,82 @@
+{% extends 'dashboard/layout.html' %}
+{% block dashboard_content %}
+<a class="d-inline-flex align-items-center gap-1 mb-3" href="{% url 'dashboard:model_imports' %}"><i class="ti ti-arrow-left"></i>{{ labels.model_imports }}</a>
+<header class="ops-page-head"><div><span class="ops-eyebrow">{{ labels.model_files }}</span><h1>{{ import_record.provider_model_id }}</h1><p>{{ import_record.get_provider_display }} · {{ labels.owner_user }}: {{ import_record.owner.username }}</p></div></header>
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <section class="ops-card">
+      <div class="ops-card-head"><h2>{{ labels.preview_files }}</h2><i class="ti ti-list-search ops-head-icon"></i></div>
+      {% if source_license == '' %}<p class="alert alert-warning mb-3" role="note">{{ labels.license_missing_notice }}</p>{% endif %}
+      <form method="get" class="ops-form">
+        <input type="hidden" name="preview" value="1">
+        {% if import_record.provider == 'kaggle' %}
+        <label>{{ labels.source_ref }}
+          <select class="form-select" name="source_ref" required data-model-source-picker {% if not sources %}disabled{% endif %}>
+            <option value="" {% if not source_ref %}selected{% endif %} disabled>{{ labels.choose_model_version }}</option>
+            {% for option in sources %}<option value="{{ option.source_ref }}" {% if option.source_ref == source_ref %}selected{% endif %} dir="ltr">{{ option.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <small class="text-muted">{{ labels.source_ref_help }}</small>
+        {% else %}
+        <p class="text-muted mb-0">{{ labels.hf_version_auto }}</p>
+        {% endif %}
+        <button class="btn btn-outline-primary w-100 mt-2" type="submit" {% if not sources or preview_error %}disabled{% endif %}><i class="ti ti-search me-1"></i>{{ labels.preview_files }}</button>
+      </form>
+      {% if preview_error %}<p class="text-danger mt-3 mb-0">{{ preview_error }}</p>{% endif %}
+    </section>
+  </div>
+  <div class="col-lg-7">
+    <section class="ops-card">
+      <div class="ops-card-head"><h2>{{ labels.select_files }}</h2><i class="ti ti-cloud-upload ops-head-icon"></i></div>
+      {% if preview %}
+      <p class="text-muted">{{ preview.files|length }} {{ labels.model_files }} · {{ preview.total_bytes|filesizeformat }}</p>
+      <form method="post" class="ops-form" data-model-transfer-form data-preview-source="{{ preview.source_ref }}" data-max-files="{{ max_model_files }}">{% csrf_token %}
+        <input type="hidden" name="source_ref" value="{{ preview.source_ref }}">
+        <div class="d-flex align-items-center justify-content-between gap-3 mb-2">
+          <label class="d-inline-flex align-items-center gap-2 mb-0"><input class="form-check-input m-0" type="checkbox" data-model-select-all {% if not preview.files %}disabled{% endif %}><span>{{ select_all_label }}</span></label>
+          <small class="text-muted text-nowrap" aria-live="polite">{{ labels.selected_file_count }}: <span data-model-selected-count>0</span>/{{ preview.files|length }}</small>
+        </div>
+        {% if preview.files|length > max_model_files %}<p class="text-muted small mb-2">{{ select_limit_label }}</p>{% endif %}
+        <div class="ops-import-list" style="max-height: 28rem; overflow-y: auto">
+          {% for file in preview.files %}
+          <label class="d-flex align-items-center gap-3 py-2 border-bottom mb-0">
+            <input class="form-check-input" type="checkbox" name="selected_paths" value="{{ file.path }}" data-model-file-option>
+            <span class="flex-grow-1 text-break" dir="ltr">{{ file.path }}</span>
+            <small class="text-muted text-nowrap">{{ file.byte_size|filesizeformat }}</small>
+          </label>
+          {% endfor %}
+        </div>
+        <p class="text-warning mt-3 mb-0" data-model-preview-stale hidden>{{ labels.preview_selection_changed }}</p>
+        <button class="btn btn-primary w-100 mt-3" type="submit" data-model-transfer-submit><i class="ti ti-cloud-upload me-1"></i>{{ labels.start_file_sync }}</button>
+      </form>
+      {% else %}<p class="text-muted mb-0">{{ labels.no_file_preview }}</p>{% endif %}
+    </section>
+  </div>
+</div>
+<section class="ops-card"><div class="ops-card-head"><h2>{{ labels.recent_file_syncs }}</h2><i class="ti ti-activity ops-head-icon"></i></div>
+  <div class="ops-import-list">
+    {% for item in file_sync_requests %}<article class="ops-import-row ops-file-sync-row" data-import-status-url="{% url 'dashboard:model_file_sync_status' item.pk %}" data-file-sync-row="true" data-current-status="{{ item.status }}" data-handoff="{{ item.handoff_started|yesno:'true,false' }}" data-progress-label="{{ labels.file_sync_progress }}" data-current-label="{{ labels.file_sync_current }}" data-done-label="{{ labels.file_sync_done }}" data-pending-label="{{ labels.file_sync_pending }}" data-active-label="{{ labels.file_sync_active }}">
+      <span class="ops-provider provider-{{ import_record.provider }}"><i class="ti ti-files"></i></span>
+      <div class="ops-import-identity">
+        <strong dir="ltr">{{ item.source_ref }}</strong>
+        <small>{{ item.created_at|date:'Y-m-d H:i' }} · {{ labels.file_sync_attempts }}: <span data-import-attempts>{{ item.attempt_count }}</span></small>
+        <small data-import-progress>{{ labels.file_sync_progress }}: {{ item.completed_files }}/{{ item.selected_paths|length }} · {{ item.completed_bytes|filesizeformat }}{% if item.total_bytes %} / {{ item.total_bytes|filesizeformat }}{% endif %}</small>
+        <progress class="ops-file-progress" data-import-progress-bar value="{{ item.completed_files }}" max="{{ item.selected_paths|length }}" aria-label="{{ labels.file_sync_progress }}"></progress>
+        <small class="ops-file-current" data-import-current dir="auto" {% if not item.current_file and not item.handoff_started %}hidden{% endif %}>{% if item.handoff_started %}{{ labels.file_sync_handoff }}{% elif item.current_file %}{{ labels.file_sync_current }}: <span dir="ltr">{{ item.current_file }}</span>{% endif %}</small>
+        <details class="ops-file-details"><summary>{{ labels.file_sync_file_status }}</summary><ul>
+          {% for path in item.selected_paths %}<li data-file-path="{{ path }}"><span class="text-break" dir="ltr">{{ path }}</span><span class="ops-file-state {% if path in item.completed_paths %}is-done{% elif path == item.current_file and item.status == 'running' %}is-active{% endif %}" data-file-status>{% if path in item.completed_paths %}{{ labels.file_sync_done }}{% elif path == item.current_file and item.status == 'running' %}{{ labels.file_sync_active }}{% else %}{{ labels.file_sync_pending }}{% endif %}</span></li>{% endfor %}
+        </ul></details>
+        <small class="text-danger" data-import-error>{{ item.error_code }}</small>
+      </div>
+      <span class="ops-status status-{{ item.status }}" data-import-status>{{ item.get_status_display }}</span>
+      <div class="ops-import-actions">
+        <button type="button" class="btn btn-sm btn-icon btn-label-secondary js-refresh-import" title="{{ labels.refresh }}" aria-label="{{ labels.refresh }}"><i class="ti ti-refresh"></i></button>
+        {% if not version_approved %}
+          {% if item.status == 'failed' or item.status == 'cancelled' %}<form method="post" action="{% url 'dashboard:model_file_sync_action' item.pk 'retry' %}">{% csrf_token %}<button class="btn btn-sm btn-outline-primary" type="submit">{{ labels.file_sync_retry }}</button></form>{% endif %}
+          {% if item.status == 'queued' or item.status == 'running' %}{% if not item.handoff_started %}<form method="post" action="{% url 'dashboard:model_file_sync_action' item.pk 'cancel' %}" data-confirm-message="{{ labels.file_sync_cancel_confirm }}">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">{{ labels.file_sync_cancel }}</button></form>{% endif %}{% endif %}
+        {% endif %}
+      </div>
+    </article>{% empty %}<p class="text-muted mb-0">{{ labels.no_rows }}</p>{% endfor %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,86 @@
+{% extends 'dashboard/layout.html' %}
+{% block dashboard_content %}
+<a class="d-inline-flex align-items-center gap-1 mb-3" href="{% url 'dashboard:models' %}"><i class="ti ti-arrow-left"></i>{{ labels.manage_models }}</a>
+<header class="ops-page-head">
+  <div>
+    <span class="ops-eyebrow">{{ labels.review_model }}</span>
+    <h1 dir="auto">{{ model.title }}</h1>
+    <p>{{ labels.review_intro }}</p>
+  </div>
+  <span class="ops-status status-{{ model.status }}">{{ model.get_status_display }}</span>
+</header>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <section class="ops-card h-100">
+      <div class="ops-card-head"><h2>{{ labels.review_metadata }}</h2><i class="ti ti-info-circle ops-head-icon"></i></div>
+      <dl class="row mb-0 ops-review-facts">
+        <dt class="col-sm-4">{{ labels.owner }}</dt><dd class="col-sm-8">{{ model.owner.username }}</dd>
+        <dt class="col-sm-4">{{ labels.provider }}</dt><dd class="col-sm-8">{{ model.get_provider_display }}</dd>
+        <dt class="col-sm-4">{{ labels.model_id }}</dt><dd class="col-sm-8 text-break" dir="ltr">{{ model.source_id|default:'—' }}</dd>
+        <dt class="col-sm-4">{{ labels.review_license }}</dt><dd class="col-sm-8" dir="auto">{% if model.license == default_license %}{{ labels.review_license_unspecified }}{% else %}{{ model.license|default:labels.review_license_unspecified }}{% endif %}</dd>
+        <dt class="col-sm-4">{{ labels.review_task }}</dt><dd class="col-sm-8" dir="auto">{{ model.task|default:'—' }}</dd>
+        <dt class="col-sm-4">{{ labels.review_framework }}</dt><dd class="col-sm-8" dir="auto">{{ model.framework|default:'—' }}</dd>
+        <dt class="col-sm-4">{{ labels.review_modality }}</dt><dd class="col-sm-8" dir="auto">{{ model.modality|default:'—' }}</dd>
+        <dt class="col-sm-4">{{ labels.review_languages }}</dt><dd class="col-sm-8" dir="auto">{% for language in model.languages %}{{ language }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
+        <dt class="col-sm-4">{{ labels.review_tags }}</dt><dd class="col-sm-8" dir="auto">{% for tag in model.tags %}{{ tag }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd>
+        <dt class="col-sm-4">{{ labels.review_source }}</dt><dd class="col-sm-8 text-break" dir="ltr">{% if model.source_url %}<a href="{{ model.source_url }}" target="_blank" rel="noopener noreferrer">{{ model.source_url }}</a>{% else %}—{% endif %}</dd>
+      </dl>
+      <div class="d-flex flex-wrap gap-2 mt-3"><a class="btn btn-sm btn-outline-secondary" href="{% url 'admin:model_catalog_model_change' model.pk %}"><i class="ti ti-edit me-1"></i>{{ labels.save }}</a>{% if model.status == 'published' %}<a class="btn btn-sm btn-outline-primary" href="{% url 'model_catalog:detail' model.pk %}"><i class="ti ti-eye me-1"></i>{{ labels.review_public }}</a>{% endif %}</div>
+    </section>
+  </div>
+  <div class="col-lg-5">
+    <section class="ops-card h-100">
+      <div class="ops-card-head"><h2>{{ labels.status }}</h2><i class="ti ti-shield-check ops-head-icon"></i></div>
+      {% if not model.license %}<p class="text-muted small">{{ labels.review_license_hint }}</p>{% endif %}
+      {% if not has_approved_version and model.provider != 'local' %}<p class="text-warning small">{{ labels.review_version_required }}</p>{% endif %}
+      {% if model.status != 'published' %}<form method="post" action="{% url 'dashboard:model_status' model.pk %}" class="ops-form">{% csrf_token %}
+        <input type="hidden" name="status" value="published">
+        <label>{{ labels.review_note }}<textarea class="form-control" name="note" maxlength="2000" rows="2"></textarea></label>
+        <button class="btn btn-primary" type="submit" {% if not can_publish %}disabled{% endif %}><i class="ti ti-check me-1"></i>{{ labels.review_publish }}</button>
+      </form>{% else %}<form method="post" action="{% url 'dashboard:model_status' model.pk %}" class="ops-form">{% csrf_token %}
+        <label>{{ labels.status }}<select class="form-select" name="status">{% for value, name in statuses %}{% if value != 'published' %}<option value="{{ value }}">{{ name }}</option>{% endif %}{% endfor %}</select></label>
+        <label>{{ labels.review_note }}<textarea class="form-control" name="note" maxlength="2000" rows="2"></textarea></label>
+        <button class="btn btn-outline-secondary" type="submit">{{ labels.review_unpublish }}</button>
+      </form>{% endif %}
+    </section>
+  </div>
+</div>
+
+<section class="ops-card mb-4">
+  <div class="ops-card-head"><h2>{{ labels.review_card }}</h2><i class="ti ti-file-text ops-head-icon"></i></div>
+  {% if model.summary %}<p dir="auto">{{ model.summary }}</p>{% endif %}
+  {% if model.model_card %}<div class="ops-review-card" dir="auto">{{ model.model_card|linebreaks }}</div>{% else %}<p class="text-muted mb-0">{{ labels.review_no_card }}</p>{% endif %}
+</section>
+
+<section class="ops-card mb-4">
+  <div class="ops-card-head"><h2>{{ labels.review_versions }}</h2><i class="ti ti-versions ops-head-icon"></i></div>
+  {% for version in versions %}
+  <article class="ops-review-version{% if not forloop.last %} border-bottom pb-4 mb-4{% endif %}">
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3"><div><strong dir="auto">{{ version.label|default:version.revision }}</strong><small class="d-block text-muted text-break" dir="ltr">{{ version.revision }}</small></div><span class="ops-status status-{{ version.status }}">{{ version.get_status_display }}</span></div>
+    {% if version.upstream_url %}<p class="small text-muted text-break" dir="ltr">{{ version.upstream_url }}</p>{% endif %}
+    <div class="table-responsive"><table class="table ops-table align-middle mb-3"><thead><tr><th>{{ labels.review_files }}</th><th>{{ labels.status }}</th><th>{{ labels.review_size }}</th></tr></thead><tbody>
+      {% for artifact in version.artifacts.all %}<tr><td class="text-break" dir="ltr">{{ artifact.path }}{% if artifact.sha256 %}<small class="d-block text-muted text-break">SHA-256: {{ artifact.sha256 }}</small>{% endif %}</td><td><span class="ops-status status-{% if artifact.s3_key %}succeeded{% else %}pending{% endif %}">{% if artifact.s3_key %}{{ labels.hosted }}{% else %}{{ labels.metadata_only }}{% endif %}</span></td><td>{{ artifact.byte_size|filesizeformat }}</td></tr>{% empty %}<tr><td colspan="3" class="text-muted">{{ labels.review_no_files }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% if version.has_active_sync %}<p class="alert alert-warning py-2">{{ labels.review_sync_active }}</p>{% endif %}
+    {% if version.status == 'pending' %}<form method="post" action="{% url 'dashboard:model_version_approve' model.pk version.pk %}" class="ops-form">{% csrf_token %}
+      {% if not model.license %}<label>{{ labels.review_license }}<input class="form-control" type="text" name="license" maxlength="150" required dir="ltr" autocomplete="off" value="{{ default_license }}"></label><small class="text-muted">{{ labels.review_license_hint }}</small>{% endif %}
+      <label class="d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="rights_confirmed" required><span>{{ labels.review_rights }}</span></label>
+      {% if not version.has_hosted_artifacts %}<label class="d-flex align-items-start gap-2"><input class="form-check-input" type="checkbox" name="metadata_only_confirmed" required><span>{{ labels.review_metadata_only }}</span></label>{% endif %}
+      <label>{{ labels.review_note }}<textarea class="form-control" name="note" maxlength="2000" rows="2"></textarea></label>
+      <button class="btn btn-outline-primary" type="submit" {% if version.has_active_sync %}disabled{% endif %}><i class="ti ti-shield-check me-1"></i>{{ labels.review_approve }}</button>
+    </form>{% endif %}
+  </article>
+  {% empty %}<p class="text-muted mb-0">{{ labels.no_rows }}</p>{% endfor %}
+</section>
+
+<div class="row g-4">
+  <div class="col-lg-7"><section class="ops-card h-100"><div class="ops-card-head"><h2>{{ labels.review_imports }}</h2><i class="ti ti-cloud-download ops-head-icon"></i></div>
+    {% for item in import_requests %}<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 border-bottom"><span dir="ltr" class="text-break">{{ item.provider_model_id }}</span><span class="ops-status status-{{ item.status }}">{{ item.get_status_display }}</span><a class="btn btn-sm btn-outline-primary" href="{% url 'dashboard:model_import_files' item.pk %}">{{ labels.review_open_files }}</a></div>{% empty %}<p class="text-muted">{{ labels.no_rows }}</p>{% endfor %}
+    {% for item in file_syncs %}<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 border-bottom" data-import-status-url="{% url 'dashboard:model_file_sync_status' item.pk %}" data-review-reload="true"><small dir="ltr" class="text-break">{{ item.source_ref }}</small><span class="ops-status status-{{ item.status }}" data-import-status>{{ item.get_status_display }}</span><small class="text-danger" data-import-error>{{ item.error_code }}</small><button type="button" class="btn btn-sm btn-outline-secondary js-refresh-import" aria-label="{{ labels.refresh }}" title="{{ labels.refresh }}"><i class="ti ti-refresh"></i></button></div>{% endfor %}
+  </section></div>
+  <div class="col-lg-5"><section class="ops-card h-100"><div class="ops-card-head"><h2>{{ labels.review_history }}</h2><i class="ti ti-history ops-head-icon"></i></div>
+    {% for event in review_events %}<div class="py-2 border-bottom"><strong>{{ event.get_action_display }}</strong><small class="d-block text-muted">{{ event.actor.username }} · {{ event.created_at|date:'Y-m-d H:i' }} · {{ event.previous_status }} → {{ event.new_status }}</small>{% if event.note %}<p class="small mt-1 mb-0" dir="auto">{{ event.note }}</p>{% endif %}</div>{% empty %}<p class="text-muted mb-0">{{ labels.review_no_history }}</p>{% endfor %}
+  </section></div>
+</div>
+{% endblock %}

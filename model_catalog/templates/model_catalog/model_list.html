@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<main class="model-catalog-page container-xxl flex-grow-1 container-p-y">
+  <section class="model-catalog-hero card mb-4">
+    <div class="card-body p-4 p-lg-5">
+      <span class="text-uppercase small fw-semibold text-muted">{{ labels.eyebrow }}</span>
+      <h1 class="display-6 fw-bold mt-2 mb-2">{{ labels.title }}</h1>
+      <p class="text-muted mb-0">{{ labels.intro }}</p>
+    </div>
+  </section>
+  <form method="get" class="model-catalog-filters card card-body mb-4" role="search">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-lg-5"><label class="form-label" for="model-q">{{ labels.search }}</label><input id="model-q" class="form-control" type="search" name="q" value="{{ query }}"></div>
+      <div class="col-6 col-lg-3"><label class="form-label" for="model-provider">{{ labels.source }}</label><select id="model-provider" class="form-select" name="provider"><option value="">{{ labels.all_providers }}</option>{% for value, name in providers %}{% if value != 'local' %}<option value="{{ value }}" {% if selected_provider == value %}selected{% endif %}>{{ name }}</option>{% endif %}{% endfor %}<option value="local" {% if selected_provider == 'local' %}selected{% endif %}>DataHub</option></select></div>
+      <div class="col-6 col-lg-3"><label class="form-label" for="model-task">{{ labels.task }}</label><select id="model-task" class="form-select" name="task"><option value="">{{ labels.all_tasks }}</option>{% for task in tasks %}<option value="{{ task }}" {% if selected_task == task %}selected{% endif %}>{{ task }}</option>{% endfor %}</select></div>
+      <div class="col-12 col-lg-1"><button class="btn btn-primary w-100" type="submit" aria-label="{{ labels.filter }}"><i class="ti ti-search"></i></button></div>
+    </div>
+  </form>
+  <div class="row g-4">
+    {% for model in page_obj %}
+    <div class="col-sm-6 col-xl-4">
+      <article class="model-catalog-card card h-100">
+        <div class="card-body p-4 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+            <div class="model-catalog-logo">{% if model.provider == 'huggingface' %}<img src="{% static 'logo/huggingface.png' %}" alt="Hugging Face">{% elif model.provider == 'kaggle' %}<img src="{% static 'logo/kaggle.png' %}" alt="Kaggle">{% else %}<img src="{% static 'logo/datahub.png' %}" alt="DataHub">{% endif %}</div>
+            <span class="badge bg-label-secondary">{{ model.get_provider_display }}</span>
+          </div>
+          <h2 class="h5 mb-2"><a class="text-heading" href="{% url 'model_catalog:detail' model.pk %}" dir="auto">{{ model.title }}</a></h2>
+          <p class="text-muted small mb-3">{{ labels.owner }}: {{ model.owner.username }}</p>
+          <div class="d-flex flex-wrap gap-2 mb-3">{% if model.task %}<span class="badge bg-label-primary">{{ model.task }}</span>{% endif %}{% if model.framework %}<span class="badge bg-label-info">{{ model.framework }}</span>{% endif %}{% if model.license %}<span class="badge bg-label-secondary">{% if model.license == default_license %}{{ labels.license_unspecified }}{% else %}{{ model.license }}{% endif %}</span>{% endif %}</div>
+          <p class="model-catalog-summary text-muted mb-4" dir="auto">{{ model.summary|default:labels.no_card|truncatechars:145 }}</p>
+          <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center"><small class="text-muted">{{ labels.latest }}: {{ model.updated_at|date:'Y-m-d' }}</small><i class="ti ti-arrow-up-right text-primary"></i></div>
+        </div>
+      </article>
+    </div>
+    {% empty %}<div class="col-12"><div class="card card-body text-center py-5"><i class="ti ti-robot-off fs-1 text-muted mb-3"></i><p class="mb-3">{{ labels.empty }}</p><a href="{% url 'model_catalog:list' %}">{{ labels.clear }}</a></div></div>{% endfor %}
+  </div>
+  {% if page_obj.paginator.num_pages > 1 %}<nav class="d-flex justify-content-center align-items-center gap-3 mt-4" aria-label="{{ labels.title }}"><span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_previous %}<a class="btn btn-outline-primary btn-sm" href="?q={{ query|urlencode }}&provider={{ selected_provider|urlencode }}&task={{ selected_task|urlencode }}&page={{ page_obj.previous_page_number }}">{{ labels.prev }}</a>{% endif %}{% if page_obj.has_next %}<a class="btn btn-outline-primary btn-sm" href="?q={{ query|urlencode }}&provider={{ selected_provider|urlencode }}&task={{ selected_task|urlencode }}&page={{ page_obj.next_page_number }}">{{ labels.next }}</a>{% endif %}</nav>{% endif %}
+</main>
+{% endblock %}

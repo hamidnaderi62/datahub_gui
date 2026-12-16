@@ -1,0 +1,35 @@
+{% extends 'dashboard/layout.html' %}
+{% block dashboard_content %}
+<header class="ops-page-head"><div><span class="ops-eyebrow">{{ labels.model_imports }}</span><h1>{{ labels.new_model_import }}</h1><p>{{ labels.model_import_help }}</p></div></header>
+<div class="row g-4 mb-4">
+  <div class="col-xl-5"><section class="ops-card">
+    <div class="ops-card-head"><h2>{{ labels.preview_model }}</h2><i class="ti ti-search ops-head-icon"></i></div>
+    <form method="get" class="ops-form" data-model-preview-form><input type="hidden" name="preview" value="1">
+      <label>{{ labels.provider }}<select class="form-select" name="provider" required><option value="huggingface" {% if selected_provider == 'huggingface' %}selected{% endif %}>Hugging Face</option><option value="kaggle" {% if selected_provider == 'kaggle' %}selected{% endif %}>Kaggle</option></select></label>
+      <label>{{ labels.model_id }}<input class="form-control" name="provider_model_id" value="{{ selected_model_id }}" required maxlength="500" placeholder="owner/model" dir="ltr"></label>
+      {% if selected_provider == 'kaggle' and preview_data.sources|length > 1 %}<label>{{ labels.source_ref }}<select class="form-select" name="source_ref" data-model-source-picker><option value="" disabled {% if not source_ref %}selected{% endif %}>{{ labels.choose_model_version }}</option>{% for option in preview_data.sources %}<option value="{{ option.source_ref }}" {% if option.source_ref == source_ref %}selected{% endif %}>{{ option.label }}</option>{% endfor %}</select></label>{% endif %}
+      <button class="btn btn-outline-primary w-100 mt-2" type="submit"><i class="ti ti-search me-1"></i>{{ labels.preview_model }}</button>
+    </form>
+    {% if preview_error %}<p class="alert alert-danger mt-3 mb-0" role="alert">{{ preview_error }}</p>{% endif %}
+    {% if preview_data %}<div class="mt-4 border-top pt-3"><h3 class="h6">{{ labels.model_metadata }}</h3><strong dir="auto">{{ preview_data.metadata.title }}</strong><p class="text-muted mt-2 mb-2" dir="auto">{% if preview_data.metadata.summary %}{{ preview_data.metadata.summary|truncatechars:300 }}{% else %}{{ preview_data.metadata.model_card|truncatechars:300 }}{% endif %}</p><small>{{ labels.source_ref }}: <span dir="ltr">{{ source_ref|default:'—' }}</span></small>{% if preview_data.metadata.license %}<small class="d-block mt-1">License: {{ preview_data.metadata.license }}</small>{% endif %}{% if preview_data.metadata.tags %}<p class="mt-2 mb-0" dir="auto">{% for tag in preview_data.metadata.tags|slice:':8' %}<span class="badge bg-label-secondary me-1">{{ tag }}</span>{% endfor %}</p>{% endif %}</div>{% endif %}
+  </section></div>
+  <div class="col-xl-7"><section class="ops-card">
+    <div class="ops-card-head"><h2>{{ labels.select_files }}</h2><i class="ti ti-cloud-upload ops-head-icon"></i></div>
+    {% if preview_data.preview %}<p class="text-muted">{{ preview_data.preview.files|length }} {{ labels.model_files }} · {{ preview_data.preview.total_bytes|filesizeformat }}</p>
+    <form method="post" class="ops-form" data-model-transfer-form data-preview-source="{{ source_ref }}" data-max-files="{{ max_model_files }}">{% csrf_token %}
+      <input type="hidden" name="provider" value="{{ selected_provider }}"><input type="hidden" name="provider_model_id" value="{{ selected_model_id }}"><input type="hidden" name="source_ref" value="{{ source_ref }}">
+      <label>{{ labels.owner_user }}<select class="form-select" name="owner_id">{% for owner in owners %}<option value="{{ owner.pk }}" {% if owner == request.user %}selected{% endif %}>{{ owner.username }}</option>{% endfor %}</select></label>
+      <div class="d-flex align-items-center justify-content-between gap-3 mb-2"><label class="d-inline-flex align-items-center gap-2 mb-0"><input class="form-check-input m-0" type="checkbox" data-model-select-all><span>{{ select_all_label }}</span></label><small class="text-muted" aria-live="polite">{{ labels.selected_file_count }}: <span data-model-selected-count>0</span>/{{ preview_data.preview.files|length }}</small></div>
+      <div class="ops-import-list" style="max-height:28rem;overflow-y:auto">{% for file in preview_data.preview.files %}<label class="d-flex align-items-center gap-3 py-2 border-bottom mb-0"><input class="form-check-input" type="checkbox" name="selected_paths" value="{{ file.path }}" data-model-file-option><span class="flex-grow-1 text-break" dir="ltr">{{ file.path }}</span><small class="text-muted text-nowrap">{{ file.byte_size|filesizeformat }}</small></label>{% endfor %}</div>
+      <p class="text-warning mt-3 mb-0" data-model-preview-stale hidden>{{ labels.preview_selection_changed }}</p><button class="btn btn-primary w-100 mt-3" type="submit" data-model-transfer-submit disabled><i class="ti ti-cloud-upload me-1"></i>{{ labels.confirm_model_import }}</button>
+    </form>{% else %}<p class="text-muted mb-0">{{ labels.no_file_preview }}</p>{% endif %}
+  </section></div>
+</div>
+<section class="ops-card"><div class="ops-card-head"><h2>{{ labels.imports_recent }}</h2><i class="ti ti-activity ops-head-icon"></i></div><div class="ops-import-list">
+  {% for item in import_requests %}{% with sync=item.file_sync_requests.first %}<article class="ops-import-row" data-import-status-url="{% url 'dashboard:model_import_status' item.pk %}" data-open-label="{{ labels.review_model }}" data-files-label="{{ labels.manage_files }}">
+    <span class="ops-provider provider-{{ item.provider }}"><i class="ti ti-robot"></i></span><div class="ops-import-identity"><strong title="{{ item.provider_model_id }}" dir="ltr">{{ item.provider_model_id }}</strong><small>{{ item.owner.username }} · {{ item.created_at|date:'Y-m-d H:i' }}</small><small class="text-danger" data-import-error>{{ sync.error_code|default:item.error_code }}</small></div>
+    <span class="ops-status status-{% if sync %}{{ sync.status }}{% elif item.file_transfer_requested and item.status == 'succeeded' %}queued{% else %}{{ item.status }}{% endif %}" data-import-status>{% if sync %}{{ sync.get_status_display }}{% elif item.file_transfer_requested and item.status == 'succeeded' %}{{ labels.model_import_files_pending }}{% else %}{{ item.get_status_display }}{% endif %}</span>
+    <div class="ops-import-actions"><button type="button" class="btn btn-sm btn-icon btn-label-secondary js-refresh-import" title="{{ labels.refresh }}" aria-label="{{ labels.refresh }}"><i class="ti ti-refresh"></i></button>{% if item.gui_model_id %}<a class="btn btn-sm btn-label-primary" data-import-open href="{% url 'dashboard:model_review' item.gui_model_id %}">{{ labels.review_model }}</a><a class="btn btn-sm btn-outline-primary" data-import-files href="{% url 'dashboard:model_import_files' item.pk %}">{{ labels.manage_files }}</a>{% endif %}</div>
+  </article>{% endwith %}{% empty %}<p class="text-muted mb-0">{{ labels.no_rows }}</p>{% endfor %}
+</div></section>
+{% endblock %}

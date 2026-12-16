@@ -148,3 +148,33 @@ Exit: a clean checkout can build, migrate only owned tables, run isolated tests,
 5. Add Kaggle and multi-file support, then remove duplicate/legacy views and direct catalog endpoints.
 
 Do not treat the two repositories' current Django models as a shared schema contract. The supported contract is the versioned service interface plus ownership of separate tables and storage prefixes.
+
+# Model artifact transfer storage safety
+
+Hugging Face model files now stream through the API worker to S3 without a
+complete local copy. Large files use bounded multipart uploads; the worker
+checks byte count and SHA-256 before completing the upload. LFS files use the
+source SHA-256; non-LFS files need two streaming passes to determine and
+recheck their checksum. Interrupted multipart uploads are aborted where
+possible, while verified completed files remain available for retry.
+
+Kaggle model files still use a temporary archive. Set
+`MODEL_SYNC_MIN_FREE_BYTES` (default 1 GiB) to keep that much free after the
+estimated download and extraction space. `IMPORT_MAX_BYTES` still limits the
+selected model files; Kaggle's complete archive is subject to that limit too.
+If the worker reports `MODEL_TEMP_SPACE_INSUFFICIENT`, increase its temporary
+storage or reduce the selected files before retrying.
+
+Staged files can be checked for orphans without changing S3:
+
+```bash
+docker compose exec api python manage.py cleanup_model_staging --older-than-days 7 --include-multipart
+```
+
+The command considers only terminal jobs at least seven days old. It protects
+all checkpointed objects and all objects referenced by the GUI model catalog,
+and stops if the GUI artifact table cannot be read. Inspect the dry-run count
+before explicitly running `--execute`. Deletion is never run by the worker or
+on a schedule. Keep the S3 bucket's incomplete-multipart lifecycle policy as
+an additional safeguard; this command can abort old uploads with
+`--include-multipart --execute`.

@@ -139,6 +139,14 @@ class Dataset(models.Model):
     filesCount = models.IntegerField(blank=True, null=True)
     refLink = models.TextField(blank=True, null=True)
     created = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+
+    def save(self, *args, **kwargs):
+        # Django does not run auto_now fields when save(update_fields=...) omits
+        # them. Keep update timestamps reliable for catalog synchronization.
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'updated_at'}
+        return super().save(*args, **kwargs)
 
     def total_likes(self):
         return self.likes.count()

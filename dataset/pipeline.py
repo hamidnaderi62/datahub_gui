@@ -41,7 +41,9 @@ MAX_PREVIEW_ROWS = 100
 MAX_CONTACT_SHEET_IMAGES = 25
 CONTACT_SHEET_TILE = 192
 MAX_NORMALIZED_IMAGES = 100
-MAX_NORMALIZE_BYTES = 256 * 1024 * 1024
+# Large sources still receive bounded quality checks and a preview. Avoid
+# blocking publication on full-file normalization and another large S3 upload.
+MAX_NORMALIZE_BYTES = 16 * 1024 * 1024
 MAX_NORMALIZE_ROWS = 1_000_000
 IMAGE_EXTENSIONS = {
     '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.tif', '.tiff',
@@ -1173,7 +1175,7 @@ def publish_dataset_version(version_id, actor):
             .select_related('dataset')
             .get(pk=version_id)
         )
-        if not (actor.is_superuser or version.dataset.user_id == actor.pk):
+        if not (actor.is_superuser or actor.is_staff or version.dataset.user_id == actor.pk):
             raise PermissionDenied('Only the dataset owner or an administrator can publish it.')
         if version.status == DatasetVersion.Status.PUBLISHED:
             return version

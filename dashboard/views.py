@@ -36,6 +36,7 @@ from dataset.models import (
     PipelineRun,
     QualityReport,
 )
+from dataset.pipeline import publish_dataset_version
 from marketplace.models import Order
 from model_catalog.models import Model, ModelVersion
 
@@ -76,6 +77,12 @@ TEXT = {
 TEXT['en'].update({'models': 'Models', 'manage_models': 'Review models', 'model_status_saved': 'Model status updated.', 'model_publish_blocked': 'Add a license and source URL before publishing this model.'})
 TEXT['fa'].update({'models': 'مدل‌ها', 'manage_models': 'بازبینی مدل‌ها', 'model_status_saved': 'وضعیت مدل به‌روزرسانی شد.', 'model_publish_blocked': 'پیش از انتشار مدل، مجوز استفاده و لینک منبع را ثبت کنید.'})
 TEXT['ar'].update({'models': 'النماذج', 'manage_models': 'مراجعة النماذج', 'model_status_saved': 'تم تحديث حالة النموذج.', 'model_publish_blocked': 'أضف الترخيص ورابط المصدر قبل نشر النموذج.'})
+TEXT['en'].update({'publish_requires_review': 'A dataset can only be published after its pipeline finishes and its latest version is awaiting review.'})
+TEXT['fa'].update({'publish_requires_review': 'انتشار فقط پس از پایان پردازش و رسیدن آخرین نسخه به مرحلهٔ بازبینی امکان‌پذیر است.'})
+TEXT['ar'].update({'publish_requires_review': 'لا يمكن النشر إلا بعد اكتمال المعالجة ووصول أحدث إصدار إلى مرحلة المراجعة.'})
+TEXT['en'].update({'publish_quality_required': 'A quality report is required before this dataset can be published.', 'publish_quality_failed': 'This version failed its quality checks and cannot be published.'})
+TEXT['fa'].update({'publish_quality_required': 'پیش از انتشار، گزارش کیفیت برای این نسخه لازم است.', 'publish_quality_failed': 'کنترل کیفیت این نسخه ناموفق بوده و امکان انتشار آن وجود ندارد.'})
+TEXT['ar'].update({'publish_quality_required': 'يلزم وجود تقرير جودة قبل نشر مجموعة البيانات.', 'publish_quality_failed': 'فشلت هذه النسخة في فحوص الجودة ولا يمكن نشرها.'})
 TEXT['en'].update({'model_imports': 'Model imports', 'new_model_import': 'Import model metadata', 'model_import_help': 'Enter owner/model or its provider URL. This step imports metadata only; model files are not downloaded.', 'model_id': 'Model ID', 'open_model_admin': 'Review model', 'model_import_started': 'Model metadata import queued.', 'invalid_model_id': 'Enter a valid owner/model ID.'})
 TEXT['fa'].update({'model_imports': 'دریافت مدل‌ها', 'new_model_import': 'دریافت فراداده مدل', 'model_import_help': 'شناسه owner/model یا لینک آن را وارد کنید. در این مرحله فقط فراداده دریافت می‌شود و فایل‌ها بارگذاری نمی‌شوند.', 'model_id': 'شناسه مدل', 'open_model_admin': 'بازبینی مدل', 'model_import_started': 'دریافت فراداده مدل در صف قرار گرفت.', 'invalid_model_id': 'شناسه معتبر owner/model وارد کنید.'})
 TEXT['ar'].update({'model_imports': 'استيراد النماذج', 'new_model_import': 'استيراد بيانات النموذج الوصفية', 'model_import_help': 'أدخل owner/model أو رابط المصدر. تُستورد البيانات الوصفية فقط دون تنزيل الملفات.', 'model_id': 'معرّف النموذج', 'open_model_admin': 'مراجعة النموذج', 'model_import_started': 'أُضيف استيراد بيانات النموذج إلى قائمة الانتظار.', 'invalid_model_id': 'أدخل معرّف owner/model صالحاً.'})
@@ -421,13 +428,26 @@ def dataset_status(request, dataset_id):
     valid = {value for value, _ in Dataset._meta.get_field('status').choices}
     if status not in valid:
         messages.error(request, 'Invalid dataset status.')
+    elif status == DatasetVersion.Status.PUBLISHED:
+        latest = dataset.versions.order_by('-version').first()
+        if not latest or latest.status != DatasetVersion.Status.NEEDS_REVIEW:
+            messages.error(request, _text(request)[0]['publish_requires_review'])
+        else:
+            report = QualityReport.objects.filter(dataset_version=latest).first()
+            labels = _text(request)[0]
+            if report is None:
+                messages.error(request, labels['publish_quality_required'])
+            elif report.result == QualityReport.Result.FAIL:
+                messages.error(request, labels['publish_quality_failed'])
+            else:
+                try:
+                    publish_dataset_version(latest.pk, request.user)
+                except ValidationError as exc:
+                    messages.error(request, exc.messages[0] if exc.messages else labels['publish_blocked'])
+                else:
+                    messages.success(request, labels['status_saved'])
     else:
         latest = dataset.versions.order_by('-version').first()
-        if status == 'published':
-            report = QualityReport.objects.filter(dataset_version=latest).first() if latest else None
-            if not latest or not report or report.result == QualityReport.Result.FAIL:
-                messages.error(request, _text(request)[0]['publish_blocked'])
-                return redirect(request.POST.get('next') or reverse('dashboard:datasets'))
         dataset.status = status
         dataset.save(update_fields=['status'])
         if latest and status in {choice for choice, _ in DatasetVersion._meta.get_field('status').choices}:

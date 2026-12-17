@@ -6,6 +6,7 @@ from . import settings
 app_name = "datahub_gui"
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/public/v1/', include(('catalog_api.urls', 'catalog_api'), namespace='public_catalog_api')),
     path('', include("home.urls")),
     path('account/', include('account.urls', namespace='account')),
     path('dataset/', include('dataset.urls', namespace='dataset')),

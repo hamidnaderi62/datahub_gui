@@ -53,7 +53,7 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = int(os.environ.get('CELERY_TASK_TIME_LIMIT', '1800'))
 CELERY_TASK_SOFT_TIME_LIMIT = int(os.environ.get('CELERY_TASK_SOFT_TIME_LIMIT', '1740'))
 PIPELINE_RUN_STALE_AFTER_SECONDS = int(os.environ.get('PIPELINE_RUN_STALE_AFTER_SECONDS', '3600'))
-PIPELINE_AUTO_DISPATCH = env_bool('PIPELINE_AUTO_DISPATCH', False)
+PIPELINE_AUTO_DISPATCH = env_bool('PIPELINE_AUTO_DISPATCH', True)
 # Security checks are opt-in until ClamAV is installed in the worker image.
 # `optional` records an unavailable scanner as a review signal; `required`
 # fails the pipeline when the scanner cannot be reached.

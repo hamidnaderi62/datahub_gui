@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from dataset.models import Dataset
+from dataset.models import Dataset, DatasetVersion, QualityReport
 from model_catalog.models import Model, ModelArtifact, ModelVersion
 
 from .models import ModelFileSyncAction, ModelFileSyncRequest, ModelImportRequest, ModelReviewEvent, ProviderImportRequest
@@ -32,6 +32,44 @@ class DashboardTests(TestCase):
         self.assertEqual(self.client.get(reverse('dashboard:orders')).status_code, 200)
         self.assertEqual(self.client.get(reverse('dashboard:imports')).status_code, 200)
         self.assertEqual(self.client.get(reverse('dashboard:model_imports')).status_code, 200)
+
+    def test_staff_cannot_publish_dataset_while_pipeline_is_processing(self):
+        dataset = Dataset.objects.create(user=self.owner, name='Still processing', status='processing')
+        version = DatasetVersion.objects.create(
+            dataset=dataset, version=1, status=DatasetVersion.Status.PROCESSING,
+            created_by=self.owner,
+        )
+
+        response = self.client.post(reverse('dashboard:dataset_status', args=[dataset.pk]), {
+            'status': DatasetVersion.Status.PUBLISHED,
+        })
+
+        self.assertRedirects(response, reverse('dashboard:datasets'))
+        dataset.refresh_from_db()
+        version.refresh_from_db()
+        self.assertEqual(dataset.status, 'processing')
+        self.assertEqual(version.status, DatasetVersion.Status.PROCESSING)
+
+    def test_staff_can_publish_dataset_after_review_and_quality_report(self):
+        dataset = Dataset.objects.create(user=self.owner, name='Ready to publish', status='needs_review')
+        version = DatasetVersion.objects.create(
+            dataset=dataset, version=1, status=DatasetVersion.Status.NEEDS_REVIEW,
+            created_by=self.owner,
+        )
+        QualityReport.objects.create(
+            dataset_version=version, result=QualityReport.Result.REVIEW,
+        )
+
+        response = self.client.post(reverse('dashboard:dataset_status', args=[dataset.pk]), {
+            'status': DatasetVersion.Status.PUBLISHED,
+        })
+
+        self.assertRedirects(response, reverse('dashboard:datasets'))
+        dataset.refresh_from_db()
+        version.refresh_from_db()
+        self.assertEqual(dataset.status, 'published')
+        self.assertEqual(version.status, DatasetVersion.Status.PUBLISHED)
+        self.assertEqual(version.published_by, self.admin)
 
     def test_non_staff_is_redirected(self):
         self.client.force_login(self.owner)

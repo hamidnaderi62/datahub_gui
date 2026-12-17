@@ -263,6 +263,28 @@ class PipelineLifecycleTests(TestCase):
         self.assertEqual(processed.output_manifest['assets'][0]['normalization']['status'], 'created')
         self.assertGreater(normalized.byte_size, 0)
 
+    @patch('dataset.pipeline.MAX_NORMALIZE_BYTES', 1)
+    def test_large_source_skips_optional_normalization_and_reaches_review(self):
+        source = b'name,age\nAda,36\n'
+        source_path = default_storage.save('pipeline/large.csv', ContentFile(source))
+        DatasetAsset.objects.create(
+            dataset_version=self.version,
+            kind=DatasetAsset.Kind.SOURCE,
+            object_key=source_path,
+            original_name='large.csv',
+            byte_size=len(source),
+            sha256=hashlib.sha256(source).hexdigest(),
+        )
+        run, _ = enqueue_pipeline(self.version.id, self.definition.id)
+
+        completed = process_pipeline_run(run.id)
+
+        self.assertEqual(completed.status, PipelineRun.Status.SUCCEEDED)
+        self.version.refresh_from_db()
+        self.assertEqual(self.version.status, DatasetVersion.Status.NEEDS_REVIEW)
+        self.assertEqual(completed.output_manifest['assets'][0]['normalization']['status'], 'skipped_size_limit')
+        self.assertFalse(self.version.assets.filter(kind=DatasetAsset.Kind.DERIVED).exists())
+
     def test_worker_marks_pii_column_signal_without_auto_redaction(self):
         source = b'email,name\nada@example.com,Ada\n'
         source_path = default_storage.save(
